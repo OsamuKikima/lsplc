@@ -543,6 +543,7 @@
       <a class="nav-link" href="past-events.html" style="text-decoration:none;display:inline-flex;align-items:center;">過去のイベント</a>
       <a class="nav-link" href="reports.html" style="text-decoration:none;display:inline-flex;align-items:center;">🧺 収穫マルシェ</a>
       <button class="nav-link guest-only" data-scroll="#members">会員登録</button>
+      <button class="nav-link organizer-only" style="display:none;" id="profileNavBtn">プロフィール</button>
       <button class="nav-link organizer-only" style="display:none;" id="changePasswordNavBtn">パスワード変更</button>
       <button class="nav-link organizer-only" style="display:none;" data-scroll="#organizer">主催者MENU</button>
       <button class="nav-link organizer-only" style="display:none;color:var(--brick-dark);" id="logoutNavBtn">ログアウト</button>
@@ -823,6 +824,71 @@
     </div>
     <p class="field-hint">送信元は自動的にコミュニティのメールアドレスになりますが、本文に「返信は主催者へ」という案内が自動で付き、受信者が返信すると主催者(あなた)のメールアドレスに届くようになっています。</p>
     <button class="btn-primary" style="width:100%;" id="bulkEmailSendBtn">送信する</button>
+  </div>
+</div>
+
+<!-- プロフィール編集モーダル -->
+<div class="modal-overlay" id="profileModalOverlay">
+  <div class="modal">
+    <button class="modal-close" id="profileModalClose">✕</button>
+    <h3>プロフィールの編集</h3>
+    <p class="modal-sub">登録した情報を修正できます。保存するには、現在のパスワードが必要です。</p>
+    <div class="field">
+      <label for="pfEmail">メールアドレス</label>
+      <input type="text" id="pfEmail" readonly style="background:var(--cream);color:var(--ink-soft);">
+      <button type="button" class="btn-ghost" id="pfEmailChangeToggle" style="margin-top:8px;padding:6px 14px;font-size:12.5px;">メールアドレスを変更する</button>
+      <div id="pfEmailChangeBox" style="display:none;margin-top:10px;background:var(--cream);border-radius:12px;padding:12px 14px;">
+        <p class="field-hint" style="margin:0 0 8px;">新しいメールアドレスに「確認コード」を送ります。コードを入力すると変更が完了します。これまでの申込み・主催イベント・収穫マルシェの投稿は、新しいアドレスに引き継がれます。</p>
+        <div class="field" style="margin-bottom:10px;">
+          <label for="pfNewEmail">新しいメールアドレス</label>
+          <input type="email" id="pfNewEmail" placeholder="new@example.com" autocomplete="off">
+        </div>
+        <div class="field" style="margin-bottom:10px;">
+          <label for="pfEmailPassword">現在のパスワード(本人確認)</label>
+          <input type="password" id="pfEmailPassword" placeholder="••••••••" autocomplete="current-password">
+        </div>
+        <button type="button" class="btn-primary" id="pfSendCodeBtn" style="padding:8px 18px;font-size:13px;">確認コードを送る</button>
+        <div id="pfCodeBox" style="display:none;margin-top:12px;">
+          <div class="field" style="margin-bottom:10px;">
+            <label for="pfCode">届いた6桁の確認コード</label>
+            <input type="text" id="pfCode" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+          </div>
+          <button type="button" class="btn-primary" id="pfConfirmCodeBtn" style="padding:8px 18px;font-size:13px;">メールアドレスを変更する</button>
+          <p class="field-hint" style="margin-top:6px;">コードの有効期間は30分です。届かないときは、迷惑メールフォルダも確認してください。</p>
+        </div>
+      </div>
+    </div>
+    <div class="field">
+      <label for="pfName">お名前<span class="required-mark">*必須</span></label>
+      <input type="text" id="pfName" maxlength="100">
+      <p class="field-hint">お名前を変えると、これまでの申込み・主催イベント・掲示板・収穫マルシェの表示名も新しい名前になります。</p>
+    </div>
+    <div class="field">
+      <label for="pfTrainingDate">トレーニング時期<span class="required-mark">*必須</span></label>
+      <input type="text" id="pfTrainingDate" maxlength="100" placeholder="例:2023年4月">
+    </div>
+    <div class="field">
+      <label for="pfTrainer">トレーナー名<span class="required-mark">*必須</span></label>
+      <input type="text" id="pfTrainer" maxlength="100">
+    </div>
+    <div class="field">
+      <label for="pfMessenger">Messenger登録名(任意)</label>
+      <input type="text" id="pfMessenger" maxlength="100" placeholder="例:hanako.yamada">
+    </div>
+    <label class="checkbox-field">
+      <input type="checkbox" id="pfNotify">
+      <span>新しい勉強会が公開されたときにメール通知を受け取る</span>
+    </label>
+    <label class="checkbox-field">
+      <input type="checkbox" id="pfDigest">
+      <span>毎週のイベント一覧メールを受け取る</span>
+    </label>
+    <p class="field-hint" id="pfFlagsNote" style="margin:-6px 0 12px;">メール設定を確認しています...</p>
+    <div class="field">
+      <label for="pfPassword">現在のパスワード(本人確認)<span class="required-mark">*必須</span></label>
+      <input type="password" id="pfPassword" placeholder="••••••••" autocomplete="current-password">
+    </div>
+    <button class="btn-primary" style="width:100%;" id="profileSubmitBtn">変更を保存する</button>
   </div>
 </div>
 
@@ -2432,6 +2498,110 @@
     });
   }
 
+  function bindProfile_(){
+    const navBtn = document.getElementById("profileNavBtn");
+    const overlay = document.getElementById("profileModalOverlay");
+    const submitBtn = document.getElementById("profileSubmitBtn");
+    if(!navBtn || !overlay || !submitBtn) return;
+    const $ = id => document.getElementById(id);
+    let flagsLoaded = false;
+
+    navBtn.addEventListener("click", async ()=>{
+      document.getElementById("mainNav").classList.remove("open");
+      $("pfEmail").value = state.memberEmail;
+      $("pfName").value = state.memberName || "";
+      $("pfTrainingDate").value = state.trainingDate || "";
+      $("pfTrainer").value = state.trainer || "";
+      $("pfMessenger").value = state.messengerName || "";
+      $("pfPassword").value = "";
+      $("pfEmailChangeBox").style.display = "none"; $("pfCodeBox").style.display = "none";
+      $("pfNewEmail").value = ""; $("pfEmailPassword").value = ""; $("pfCode").value = "";
+      $("pfNotify").checked = false; $("pfDigest").checked = false;
+      $("pfNotify").disabled = true; $("pfDigest").disabled = true;
+      $("pfFlagsNote").textContent = "メール設定を確認しています...";
+      flagsLoaded = false;
+      overlay.classList.add("open");
+      // 現在のメール設定(新着通知・一覧メール)は、他の画面や運営の操作で変わっている場合があるため、開くたびに最新を取得する
+      try{
+        const res = await apiGet("getMemberFlags", { email: state.memberEmail });
+        if(res.ok){
+          $("pfNotify").checked = !!res.notifyNewSessions;
+          $("pfDigest").checked = !res.digestOptOut;
+          $("pfNotify").disabled = false; $("pfDigest").disabled = false;
+          $("pfFlagsNote").textContent = "";
+          flagsLoaded = true;
+        }else{
+          $("pfFlagsNote").textContent = "メール設定を取得できませんでした。この画面では、メール設定は変更されません。";
+        }
+      }catch(err){
+        console.error(err);
+        $("pfFlagsNote").textContent = "通信エラーでメール設定を取得できませんでした。この画面では、メール設定は変更されません。";
+      }
+    });
+    // ---- メールアドレスの変更(新しいアドレスに確認コードを送り、コードの入力で確定する) ----
+    $("pfEmailChangeToggle").addEventListener("click", ()=>{
+      const box = $("pfEmailChangeBox");
+      box.style.display = box.style.display === "none" ? "" : "none";
+    });
+    $("pfSendCodeBtn").addEventListener("click", async ()=>{
+      const newEmail = $("pfNewEmail").value.trim(), password = $("pfEmailPassword").value;
+      if(!newEmail || !password){ toast("新しいメールアドレスと、現在のパスワードを入力してください"); return; }
+      const btn = $("pfSendCodeBtn"); btn.disabled = true; btn.textContent = "送信しています...";
+      try{
+        const res = await apiPost("requestEmailChange", { email: state.memberEmail, password, newEmail });
+        if(!res.ok){ toast(res.error || "確認コードを送れませんでした"); return; }
+        toast("確認コードを送りました。新しいアドレスのメールをご確認ください");
+        $("pfCodeBox").style.display = ""; $("pfCode").value = ""; $("pfCode").focus();
+      }catch(err){ console.error(err); toast("通信エラーのため確認コードを送れませんでした"); }
+      finally{ btn.disabled = false; btn.textContent = "確認コードを送る"; }
+    });
+    $("pfConfirmCodeBtn").addEventListener("click", async ()=>{
+      const code = $("pfCode").value.trim();
+      if(!/^\d{6}$/.test(code)){ toast("6桁の確認コードを入力してください"); return; }
+      const btn = $("pfConfirmCodeBtn"); btn.disabled = true; btn.textContent = "変更しています...";
+      try{
+        const res = await apiPost("confirmEmailChange", { email: state.memberEmail, code });
+        if(!res.ok){ toast(res.error || "変更に失敗しました"); return; }
+        // 新しいアドレスでログイン状態を更新する(他のページの保存済みログイン情報も書き換わる)
+        applyLoginState_({ name: state.memberName, email: res.email, trainingDate: state.trainingDate, trainer: state.trainer, messengerName: state.messengerName }, true);
+        toast("メールアドレスを変更しました。次回からは新しいアドレスでログインしてください");
+        closeModal("profileModalOverlay");
+      }catch(err){ console.error(err); toast("通信エラーのため変更に失敗しました"); }
+      finally{ btn.disabled = false; btn.textContent = "メールアドレスを変更する"; }
+    });
+    document.getElementById("profileModalClose").addEventListener("click", ()=> closeModal("profileModalOverlay"));
+    overlay.addEventListener("click", (e)=>{ if(e.target.id === "profileModalOverlay") closeModal("profileModalOverlay"); });
+
+    submitBtn.addEventListener("click", async ()=>{
+      const name = $("pfName").value.trim(), trainingDate = $("pfTrainingDate").value.trim(), trainer = $("pfTrainer").value.trim();
+      const messengerName = $("pfMessenger").value.trim(), password = $("pfPassword").value;
+      if(!name || !trainingDate || !trainer){ toast("お名前・トレーニング時期・トレーナー名は必須です"); return; }
+      if(!password){ toast("本人確認のため、現在のパスワードを入力してください"); return; }
+      submitBtn.disabled = true; submitBtn.textContent = "保存しています...";
+      try{
+        // メール設定を取得できていない場合は、誤って上書きしないよう、現在の設定を再取得できるまで保存しない
+        let notify = $("pfNotify").checked, digestOptOut = !$("pfDigest").checked;
+        if(!flagsLoaded){
+          const f = await apiGet("getMemberFlags", { email: state.memberEmail });
+          if(!f.ok){ toast("メール設定を取得できなかったため、保存を中止しました。時間をおいてもう一度お試しください"); return; }
+          notify = !!f.notifyNewSessions; digestOptOut = !!f.digestOptOut;
+        }
+        const res = await apiPost("updateProfile", {
+          email: state.memberEmail, password, name, trainingDate, trainer, messengerName,
+          notifyNewSessions: notify, digestOptOut
+        });
+        if(!res.ok){ toast(res.error || "保存に失敗しました"); return; }
+        applyLoginState_({ name: res.name, email: res.email, trainingDate: res.trainingDate, trainer: res.trainer, messengerName: res.messengerName }, true);
+        toast("プロフィールを保存しました");
+        closeModal("profileModalOverlay");
+      }catch(err){
+        console.error(err); toast("通信エラーのため保存に失敗しました");
+      }finally{
+        submitBtn.disabled = false; submitBtn.textContent = "変更を保存する";
+      }
+    });
+  }
+
   /* ---------- イベント初期化 ---------- */
   /* ---------- イベント一覧メールの配信停止・再開(メール末尾のリンクから) ---------- */
   function showDigestBanner_(msg, actionLabel, onAction){
@@ -2649,6 +2819,7 @@
     // 主催者MENU
     bindOrganizerDashboardEvents_();
     bindChangePassword_();
+    bindProfile_();
     bindBulkEmailModal_();
     document.getElementById("logoutNavBtn").addEventListener("click", logoutMember_);
     updateOrganizerUiVisibility_();
