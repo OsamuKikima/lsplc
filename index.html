@@ -770,6 +770,11 @@
         </label>
       </div>
     </div>
+    <label class="checkbox-field" style="margin-top:-4px;">
+      <input type="checkbox" id="seShowApplicants" checked>
+      <span>申込み人数を、イベントの画面とメールに表示する</span>
+    </label>
+    <p class="field-hint" style="margin:-6px 0 14px;">オフにすると、トップページ・詳細画面・イベント一覧メールに「現在の申込み人数」「残り席数」が出ません(「満席」「開催決定」などの状態は表示されます)。あなたの「主催者MENU」では、人数をこれまでどおり確認できます。</p>
     <div class="field" id="seTicketUrlField" style="display:none;">
       <label for="seTicketUrl">チケット購入・お支払いページのURL(任意)</label>
       <input type="text" id="seTicketUrl" placeholder="https://...(Peatix、Stripeなど外部サイトのリンク)">
@@ -1062,6 +1067,10 @@
       capacity: toNumOrNull(raw.Capacity),
       minCapacity: toNumOrNull(raw.MinCapacity),
       appliedCount: Number(raw.AppliedCount) || 0,
+      // 主催者が人数を非表示にしたイベントは、公開用データに人数が含まれない(代わりに、定員・最低遂行人数に達したかだけが届く)
+      hideApplicants: toBool(raw.HideApplicantCount),
+      reachedCapacity: toBool(raw.ReachedCapacity),
+      reachedMin: toBool(raw.ReachedMin),
       deadline: raw.Deadline ? formatDateValue_(raw.Deadline) : null,
       organizer: raw.Organizer || "",
       organizerEmail: raw.OrganizerEmail || "",
@@ -1330,6 +1339,7 @@
     document.getElementById("seCapacity").value = session && session.capacity != null ? session.capacity : "";
     document.getElementById("seMinCapacity").value = session && session.minCapacity != null ? session.minCapacity : "";
     document.getElementById("seRequiresRegistration").checked = session ? !!session.requiresRegistration : true;
+    document.getElementById("seShowApplicants").checked = session ? !session.hideApplicants : true;
     document.getElementById("seTicketUrl").value = session ? (session.ticketUrl || "") : "";
     document.getElementById("seRelatedUrl").value = session ? (session.relatedUrl || "") : "";
     document.getElementById("seDescription").value = session ? session.description : "";
@@ -1457,6 +1467,7 @@
         capacity: document.getElementById("seCapacity").value || "",
         minCapacity: document.getElementById("seMinCapacity").value || "",
         requiresRegistration: document.getElementById("seRequiresRegistration").checked,
+        hideApplicantCount: !document.getElementById("seShowApplicants").checked,
         ticketUrl: document.getElementById("seTicketUrl").value.trim(),
         relatedUrl: document.getElementById("seRelatedUrl").value.trim(),
         imageUrl: currentEditorImageUrl,
@@ -1755,20 +1766,29 @@
     const dl = new Date(s.deadline + "T23:59:59");
     return now > dl;
   }
+  /* 定員・最低遂行人数に達したか(人数が非表示のイベントは、サーバーが返す「達したか」の情報を使う) */
+  function reachedCapacity_(s){
+    if(s.capacity == null) return false;
+    return s.hideApplicants ? !!s.reachedCapacity : (s.appliedCount || 0) >= s.capacity;
+  }
+  function reachedMin_(s){
+    if(s.minCapacity == null) return false;
+    return s.hideApplicants ? !!s.reachedMin : (s.appliedCount || 0) >= s.minCapacity;
+  }
   function capacityStatus(s){
     if(isDeadlinePassed(s)){
       return {label:"募集締切", cls:"full"};
     }
     if(s.capacity == null) return null;
     const applied = s.appliedCount || 0;
-    if(applied >= s.capacity){
+    if(reachedCapacity_(s)){
       return {label:"満席", cls:"full"};
     }
     if(s.minCapacity != null){
-      if(applied >= s.minCapacity){
+      if(reachedMin_(s)){
         return {label:"開催決定", cls:"confirmed"};
       }
-      return {label:`開催決定まであと${s.minCapacity - applied}名`, cls:"pending"};
+      return {label: s.hideApplicants ? "開催決定待ち" : `開催決定まであと${s.minCapacity - applied}名`, cls:"pending"};
     }
     return {label:"申込み受付中", cls:"pending"};
   }
@@ -1776,6 +1796,16 @@
     if(s.capacity == null) return "";
     const applied = s.appliedCount || 0;
     const status = capacityStatus(s);
+    if(s.hideApplicants){
+      // 人数を表示しない設定のときは、定員とステータスだけを表示し、人数の目安がわかる進捗バーも出さない
+      return `
+      <div class="capacity-info">
+        <div class="capacity-info-row">
+          <span class="capacity-count">定員${s.capacity}名${s.minCapacity != null ? `(最低遂行 ${s.minCapacity}名)` : ""}</span>
+          <span class="capacity-badge ${status.cls}">${status.label}</span>
+        </div>
+      </div>`;
+    }
     const pct = Math.min(100, Math.round((applied / s.capacity) * 100));
     const minPct = s.minCapacity != null ? Math.min(100, Math.round((s.minCapacity / s.capacity) * 100)) : null;
     return `
@@ -1974,8 +2004,8 @@
       `;
       initBoard_(s);
     } else {
-      const remaining = s.capacity != null ? Math.max(0, s.capacity - (s.appliedCount||0)) : null;
-      const isFull = remaining !== null && remaining <= 0;
+      const remaining = s.capacity != null && !s.hideApplicants ? Math.max(0, s.capacity - (s.appliedCount||0)) : null;
+      const isFull = reachedCapacity_(s);
       const canApply = !isFull && !isCancelled && !isPast;
       body.innerHTML = `
         ${detailImageHtml(s)}
@@ -1987,7 +2017,7 @@
           <div><span>参加費</span><b>${feeLabel}</b></div>
           ${s.capacity != null ? `<div><span>定員</span><b>${s.capacity}名</b></div>` : ""}
           ${s.minCapacity != null ? `<div><span>最低遂行人数</span><b>${s.minCapacity}名</b></div>` : ""}
-          ${s.capacity != null ? `<div><span>現在の申込み</span><b>${s.appliedCount||0}名</b></div>` : ""}
+          ${s.capacity != null && !s.hideApplicants ? `<div><span>現在の申込み</span><b>${s.appliedCount||0}名</b></div>` : ""}
           ${s.organizer ? `<div><span>作成者</span><b>${escapeHtml_(s.organizer)}</b></div>` : ""}
         </div>
         ${capacityInfoHtml(s)}
@@ -2026,7 +2056,12 @@
               btn.disabled = false; btn.textContent = "この内容で申し込む";
               return;
             }
-            s.appliedCount = res.appliedCount != null ? res.appliedCount : (s.appliedCount||0) + count;
+            if(s.hideApplicants){
+              // 人数は返ってこないので、「定員・最低遂行人数に達したか」だけを更新する
+              s.reachedCapacity = !!res.reachedCapacity; s.reachedMin = !!res.reachedMin;
+            }else{
+              s.appliedCount = res.appliedCount != null ? res.appliedCount : (s.appliedCount||0) + count;
+            }
             showApplySuccess(s);
             renderSessions();
             renderCalendar();
